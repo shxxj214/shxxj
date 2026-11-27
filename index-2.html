@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Scene-Spec | 로케이션 환경 데이터 & 2D 시뮬레이션 워크스페이스</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Pretendard', sans-serif; background-color: #0f172a; color: #f8fafc; scroll-behavior: smooth; }
+        .glass { background: rgba(30, 41, 59, 0.72); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.09); }
+        .grid-bg {
+            background-size: 24px 24px;
+            background-image: 
+                linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+        }
+        .draggable-item { cursor: grab; user-select: none; touch-action: none; transition: box-shadow 0.15s, transform 0.1s; }
+        .draggable-item:active { cursor: grabbing; transform: scale(1.04); z-index: 30; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- 상단 네비게이션 -->
+    <header class="glass sticky top-0 z-50 border-b border-slate-800 px-4 sm:px-6 py-3.5">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3 cursor-pointer" onclick="switchPage('landing')">
+                <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-400 flex items-center justify-center font-bold text-slate-950 text-lg">S</div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-tight text-white">Scene-Spec</h1>
+                    <p class="text-[11px] text-slate-400 hidden sm:block">로케이션 환경 데이터 & 2D 시뮬레이션 워크스페이스</p>
+                </div>
+            </div>
+
+            <!-- 뷰 전환 탭 -->
+            <nav class="flex bg-slate-900/90 p-1 rounded-xl border border-slate-800">
+                <button onclick="switchPage('landing')" id="nav-landing" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-indigo-600 text-white transition">서비스 소개 (Main)</button>
+                <button onclick="switchPage('dashboard')" id="nav-dashboard" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-400 hover:text-white transition">워크스페이스 대시보드</button>
+            </nav>
+
+            <!-- Supabase DB 연결 상태 뱃지 & 설정 버튼 -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <div id="db-status-badge" class="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-amber-500/10 text-amber-400 border border-amber-500/30">
+                    <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                    <span id="db-status-text">샘플 모드</span>
+                </div>
+                <button onclick="toggleModal('db-modal')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition">
+                    ⚙️ DB 설정
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ========================================== -->
+    <!-- 1. 메인 소개 페이지 (LANDING PAGE)          -->
+    <!-- ========================================== -->
+    <main id="page-landing" class="flex-1">
+        <!-- Hero Section -->
+        <section class="max-w-7xl mx-auto px-6 py-16 sm:py-20 text-center">
+            <span class="inline-block px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/30 text-indigo-400 text-xs font-semibold mb-6">
+                영상·미디어 제작자를 위한 올인원 프리프로덕션 솔루션
+            </span>
+            <h2 class="text-3xl sm:text-5xl font-bold text-white leading-tight mb-6">
+                "가서 찍어보니 해가 넘어가고,<br>
+                <span class="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-cyan-300">소음 때문에 대사 녹음이 안 된다?"</span>
+            </h2>
+            <p class="text-slate-400 max-w-2xl mx-auto text-sm sm:text-lg mb-10 leading-relaxed">
+                예쁜 사진만 보고 대관했다가 겪는 현장 리스크를 끝냅니다.<br>
+                촬영 전 햇빛 방향·주변 소음·가용 전력을 데이터로 검증하고 2D 도면에 장비를 배치해 보세요.
+            </p>
+            <div class="flex flex-wrap justify-center gap-4">
+                <button onclick="switchPage('dashboard')" class="px-7 py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm shadow-lg shadow-indigo-600/25 transition">
+                    워크스페이스 대시보드 시작하기 →
+                </button>
+                <button onclick="toggleModal('db-modal')" class="px-7 py-3.5 rounded-xl glass hover:bg-slate-800 text-slate-200 font-semibold text-sm transition">
+                    Supabase 데이터베이스 연결하기
+                </button>
+            </div>
+        </section>
+
+        <!-- 3대 핵심 현장 리스크 해결 -->
+        <section class="max-w-7xl mx-auto px-6 py-8">
+            <div class="grid md:grid-cols-3 gap-6">
+                <div class="glass p-6 rounded-2xl">
+                    <div class="w-11 h-11 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-xl mb-4">☀️</div>
+                    <h3 class="text-lg font-bold text-white mb-2">시간대별 채광 & 일조량 데이터</h3>
+                    <p class="text-sm text-slate-400 leading-relaxed">방위각과 고도 데이터를 연동해 촬영 시간대별 자연광 유입 각도와 그림자 변화를 사전에 예측합니다.</p>
+                </div>
+                <div class="glass p-6 rounded-2xl">
+                    <div class="w-11 h-11 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-xl mb-4">🎙️</div>
+                    <h3 class="text-lg font-bold text-white mb-2">주변 평균 소음(dB) 정밀 측정</h3>
+                    <p class="text-sm text-slate-400 leading-relaxed">동시녹음 가능 여부를 판단할 수 있도록 시간대별 실내·외 평균 데시벨과 주변 공사/도로 소음 정보를 제공합니다.</p>
+                </div>
+                <div class="glass p-6 rounded-2xl">
+                    <div class="w-11 h-11 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-xl mb-4">⚡</div>
+                    <h3 class="text-lg font-bold text-white mb-2">최대 가용 전력(kW) & 콘센트 위치</h3>
+                    <p class="text-sm text-slate-400 leading-relaxed">고출력 조명 사용 시 차단기가 내려가는 사고를 방지하기 위해 분전반 용량과 콘센트 위치를 도면에 표기합니다.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4단계 로드맵 & 수익 모델 -->
+        <section class="max-w-7xl mx-auto px-6 py-8 mb-12 space-y-6">
+            <div class="glass rounded-2xl p-6 sm:p-8">
+                <h3 class="text-xl font-bold text-white mb-6">Scene-Spec 4단계 서비스 로드맵</h3>
+                <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div class="bg-slate-900/80 p-5 rounded-xl border border-slate-800">
+                        <span class="text-xs font-bold text-indigo-400">STEP 01</span>
+                        <h4 class="font-bold text-white mt-1 mb-2">환경 정보 제공</h4>
+                        <p class="text-xs text-slate-400">햇빛 드는 시간, 소음(dB), 전력 용량 한눈에 확인</p>
+                    </div>
+                    <div class="bg-slate-900/80 p-5 rounded-xl border border-slate-800">
+                        <span class="text-xs font-bold text-cyan-400">STEP 02</span>
+                        <h4 class="font-bold text-white mt-1 mb-2">2D 도면 시뮬레이션</h4>
+                        <p class="text-xs text-slate-400">도면 위 카메라·조명 드래그 배치 및 스태프 공유</p>
+                    </div>
+                    <div class="bg-slate-900/80 p-5 rounded-xl border border-slate-800">
+                        <span class="text-xs font-bold text-emerald-400">STEP 03</span>
+                        <h4 class="font-bold text-white mt-1 mb-2">공간 원스톱 대관</h4>
+                        <p class="text-xs text-slate-400">데이터 검증 완료된 촬영 공간 즉시 예약 및 결제</p>
+                    </div>
+                    <div class="bg-slate-900/80 p-5 rounded-xl border border-slate-800">
+                        <span class="text-xs font-bold text-amber-400">STEP 04</span>
+                        <h4 class="font-bold text-white mt-1 mb-2">장비 & 스태프 연결</h4>
+                        <p class="text-xs text-slate-400">인근 장비 렌탈샵 중개 및 전문 촬영 스태프 매칭</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4가지 수익 모델 -->
+            <div class="glass rounded-2xl p-6 sm:p-8">
+                <h3 class="text-xl font-bold text-white mb-6">비즈니스 수익 모델 (4 Revenue Streams)</h3>
+                <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+                    <div class="p-4 rounded-xl bg-slate-900/70 border border-slate-800">
+                        <p class="font-bold text-indigo-300 text-sm mb-1">1. 정기 구독료 (SaaS)</p>
+                        <p class="text-slate-400">전문 제작진 대상 2D 도면 배치 툴 및 촬영 기획서 PDF 출력 기능 제공</p>
+                    </div>
+                    <div class="p-4 rounded-xl bg-slate-900/70 border border-slate-800">
+                        <p class="font-bold text-cyan-300 text-sm mb-1">2. 공간 대관 수수료</p>
+                        <p class="text-slate-400">플랫폼 내 검증된 스튜디오 최종 결제 시 발생하는 중개 수수료 (8~15%)</p>
+                    </div>
+                    <div class="p-4 rounded-xl bg-slate-900/70 border border-slate-800">
+                        <p class="font-bold text-emerald-300 text-sm mb-1">3. 환경 검증 인증 수수료</p>
+                        <p class="text-slate-400">호스트 대상 전력·소음 정밀 측정 후 'Scene-Spec 인증 뱃지' 부여</p>
+                    </div>
+                    <div class="p-4 rounded-xl bg-slate-900/70 border border-slate-800">
+                        <p class="font-bold text-amber-300 text-sm mb-1">4. 장비·스태프 제휴 수수료</p>
+                        <p class="text-slate-400">도면 내 배치된 장비 클릭 시 인근 장비 대여점 및 전문 스태프 연결 중개</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ========================================== -->
+    <!-- 2. 워크스페이스 대시보드 (DASHBOARD)          -->
+    <!-- ========================================== -->
+    <main id="page-dashboard" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 space-y-6">
+        
+        <!-- DB 안내 알림 배너 (오류나 안내 필요 시 표시) -->
+        <div id="db-alert-banner" class="hidden p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 flex items-center justify-between gap-4">
+            <span id="db-alert-message">안내 메시지</span>
+            <button onclick="document.getElementById('db-alert-banner').classList.add('hidden')" class="text-amber-400 hover:text-white font-bold">✕</button>
+        </div>
+
+        <!-- 상단 요약 KPI 카드 -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="glass p-5 rounded-xl">
+                <p class="text-xs text-slate-400">선택된 로케이션</p>
+                <p id="kpi-name" class="text-base sm:text-lg font-bold text-white mt-1 truncate">부산 해운대 자연광 스튜디오</p>
+            </div>
+            <div class="glass p-5 rounded-xl">
+                <p class="text-xs text-slate-400">평균 주변 소음</p>
+                <p id="kpi-noise" class="text-base sm:text-lg font-bold text-cyan-400 mt-1">36.5 dB <span class="text-xs font-normal text-slate-400">(동시녹음 적합)</span></p>
+            </div>
+            <div class="glass p-5 rounded-xl">
+                <p class="text-xs text-slate-400">최대 가용 전력 / 현재 배치 부하</p>
+                <p id="kpi-power" class="text-base sm:text-lg font-bold text-emerald-400 mt-1">15.0 kW <span class="text-xs font-normal text-slate-400">(여유)</span></p>
+            </div>
+            <div class="glass p-5 rounded-xl">
+                <p class="text-xs text-slate-400">채광 골든타임</p>
+                <p id="kpi-sun" class="text-base sm:text-lg font-bold text-amber-400 mt-1">10:00 ~ 15:30</p>
+            </div>
+        </div>
+
+        <div class="grid lg:grid-cols-12 gap-6">
+            <!-- 좌측: Supabase 연동 로케이션 목록 & 신규 등록 폼 (5컬럼) -->
+            <div class="lg:col-span-5 space-y-6">
+                <!-- 로케이션 목록 (DB 조회 결과 렌더링) -->
+                <div class="glass p-6 rounded-2xl">
+                    <div class="flex items-center justify-between mb-4">
+                        <div>
+                            <h3 class="text-base font-bold text-white">등록된 로케이션 목록</h3>
+                            <p class="text-xs text-slate-400">클릭 시 상단 KPI 및 도면 전력 기준 반영</p>
+                        </div>
+                        <button onclick="fetchLocations()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-indigo-300 border border-slate-700 transition">
+                            🔄 새로고침
+                        </button>
+                    </div>
+                    <div id="location-list" class="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+                        <!-- JS로 동적 렌더링 -->
+                    </div>
+                </div>
+
+                <!-- 신규 로케이션 환경 데이터 등록 (DB INSERT) -->
+                <div class="glass p-6 rounded-2xl">
+                    <h3 class="text-base font-bold text-white mb-1">새 로케이션 데이터 등록 (Supabase 저장)</h3>
+                    <p class="text-xs text-slate-400 mb-4">입력한 데이터는 연결된 Supabase DB의 <code class="text-indigo-300">locations</code> 테이블에 저장됩니다.</p>
+                    <form id="add-location-form" onsubmit="handleAddLocation(event)" class="space-y-3">
+                        <div>
+                            <label class="block text-xs text-slate-300 mb-1">스튜디오 / 로케이션 명칭</label>
+                            <input type="text" id="input-name" required placeholder="예: 광안리 오션뷰 호리존 스튜디오" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-500">
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs text-slate-300 mb-1">평균 소음 (dB)</label>
+                                <input type="number" step="0.1" id="input-noise" required placeholder="38.5" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-300 mb-1">가용 전력 (kW)</label>
+                                <input type="number" step="0.5" id="input-power" required placeholder="12.0" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-500">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs text-slate-300 mb-1">채광 양호 시간대</label>
+                            <input type="text" id="input-sun" required placeholder="예: 11:00 ~ 16:00 (남서향)" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-500">
+                        </div>
+                        <button type="submit" class="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">
+                            + 데이터베이스에 공간 등록하기
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- 우측: 2D 도면 장비 배치 시뮬레이터 & 실시간 전력/장비 요약 (7컬럼) -->
+            <div class="lg:col-span-7 glass p-6 rounded-2xl flex flex-col justify-between space-y-4">
+                <div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                        <div>
+                            <h3 class="text-base font-bold text-white">2D 도면 장비 배치 시뮬레이터</h3>
+                            <p class="text-xs text-slate-400">장비를 추가하고 도면 위에서 마우스/터치로 드래그하여 동선과 전력을 검증하세요.</p>
+                        </div>
+                        <div class="flex flex-wrap gap-1.5">
+                            <button onclick="addGear('🎥 카메라 (0.2kW)', 'bg-indigo-600', 0.2)" class="px-2.5 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/40 border border-indigo-500/40 text-xs text-indigo-200 transition">+ 카메라</button>
+                            <button onclick="addGear('💡 조명 (1.5kW)', 'bg-amber-600', 1.5)" class="px-2.5 py-1.5 rounded-lg bg-amber-600/20 hover:bg-amber-600/40 border border-amber-500/40 text-xs text-amber-200 transition">+ 조명</button>
+                            <button onclick="addGear('🎙️ 마이크 (0.1kW)', 'bg-cyan-600', 0.1)" class="px-2.5 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/40 border border-cyan-500/40 text-xs text-cyan-200 transition">+ 마이크</button>
+                            <button onclick="clearFloorplan()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 transition">초기화</button>
+                        </div>
+                    </div>
+
+                    <!-- 2D 캔버스 영역 -->
+                    <div id="floorplan-canvas" class="relative w-full h-[360px] rounded-xl bg-slate-950 border border-slate-800 grid-bg overflow-hidden">
+                        <!-- 창문(채광 방향) 표시 -->
+                        <div class="absolute top-0 left-1/4 right-1/4 h-2 bg-amber-400/80 shadow-[0_4px_20px_rgba(251,191,36,0.5)] flex justify-center">
+                            <span class="mt-3 text-[10px] font-semibold text-amber-300 bg-slate-900/90 px-2 py-0.5 rounded border border-amber-500/30 whitespace-nowrap">☀️ 남향 대형 통창 (자연광 유입)</span>
+                        </div>
+                        <!-- 분전반 위치 -->
+                        <div class="absolute bottom-3 left-3 px-2.5 py-1 rounded bg-emerald-500/10 border border-emerald-500/30 text-[11px] text-emerald-300">
+                            ⚡ 메인 분전반 (<span id="canvas-max-power">15.0</span>kW)
+                        </div>
+                        <!-- 출입구 -->
+                        <div class="absolute bottom-0 right-8 w-20 h-1.5 bg-slate-500 flex justify-center">
+                            <span class="-mt-5 text-[10px] text-slate-400">🚪 출입문</span>
+                        </div>
+
+                        <!-- 기본 배치 아이템 -->
+                        <div data-power="0" data-name="피사체 (배우/모델)" class="draggable-item absolute px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-xs font-medium text-white shadow-lg" style="left: 42%; top: 130px;">
+                            🧍 피사체 (배우/모델)
+                        </div>
+                        <div data-power="0.2" data-name="메인 카메라 (0.2kW)" class="draggable-item absolute px-3 py-1.5 rounded-lg bg-indigo-600 border border-indigo-400 text-xs font-medium text-white shadow-lg" style="left: 42%; top: 230px;">
+                            🎥 메인 카메라 (0.2kW)
+                        </div>
+                        <div data-power="1.5" data-name="키 라이트 (1.5kW)" class="draggable-item absolute px-3 py-1.5 rounded-lg bg-amber-600 border border-amber-400 text-xs font-medium text-white shadow-lg" style="left: 18%; top: 165px;">
+                            💡 키 라이트 (1.5kW)
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 도면 하단: 실시간 전력 부하 & 배치 장비 요약 바 -->
+                <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span class="text-slate-300 font-semibold">📊 도면 배치 장비 및 전력 부하 분석</span>
+                        <span id="power-usage-summary" class="font-bold text-emerald-400">사용 전력: 1.7 kW / 가용 15.0 kW (안전)</span>
+                    </div>
+                    <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                        <div id="power-progress-bar" class="h-full bg-emerald-500 transition-all duration-300" style="width: 11%;"></div>
+                    </div>
+                    <div id="placed-gear-tags" class="flex flex-wrap gap-1.5 pt-1">
+                        <!-- 배치된 장비 태그 동적 생성 -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- ========================================== -->
+    <!-- Supabase API 설정 모달 (Project URL & Key) -->
+    <!-- ========================================== -->
+    <div id="db-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass max-w-lg w-full rounded-2xl p-6 border border-slate-700 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold text-white">Supabase 데이터베이스 연동 설정</h3>
+                <button onclick="toggleModal('db-modal')" class="text-slate-400 hover:text-white text-lg">✕</button>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed mb-4 bg-slate-900/90 p-3 rounded-lg border border-slate-800">
+                Supabase 대시보드 좌측 하단 <strong>[Project Settings (톱니바퀴)] ➔ [API]</strong> 메뉴에서 아래 두 값을 복사해 붙여넣으세요. (보안을 위해 <code>anon public</code> 키만 사용하며 <code>service_role</code> 키는 절대 입력하지 마세요.)
+            </p>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-indigo-300 mb-1">1. Project URL</label>
+                    <input type="text" id="cfg-url" placeholder="https://xxxxxxxxxxxx.supabase.co" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-indigo-300 mb-1">2. Project API keys (anon / public)</label>
+                    <textarea id="cfg-key" rows="3" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-500"></textarea>
+                </div>
+                <div class="flex gap-2 pt-2">
+                    <button onclick="saveSupabaseConfig()" class="flex-1 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">
+                        연결 저장 및 테스트 실행
+                    </button>
+                    <button onclick="resetSupabaseConfig()" class="px-4 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition">
+                        초기화
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 하단 푸터 -->
+    <footer class="border-t border-slate-800/80 py-6 px-6 text-center text-xs text-slate-500">
+        AI데이터기반서비스기획 | 2021590001 금종화 | Scene-Spec (Supabase & Vercel 연동 MVP)
+    </footer>
+
+    <!-- ========================================== -->
+    <!-- JavaScript (페이지 전환, 드래그앤드롭, Supabase) -->
+    <!-- ========================================== -->
+    <script>
+        // 기본 샘플 데이터
+        const sampleLocations = [
+            { id: 1, name: '부산 해운대 자연광 스튜디오', noise_db: 36.5, power_kw: 15.0, sunlight_hours: '10:00 ~ 15:30 (남향)' },
+            { id: 2, name: '전포동 인더스트리얼 폐공장 로케이션', noise_db: 48.2, power_kw: 20.0, sunlight_hours: '13:00 ~ 17:00 (서향)' },
+            { id: 3, name: '남포동 레트로 카페 & 루프탑', noise_db: 52.0, power_kw: 8.5, sunlight_hours: '09:00 ~ 16:30 (전면 채광)' }
+        ];
+
+        let currentSelectedLocation = sampleLocations[0];
+
+        // 1. 페이지 탭 전환
+        function switchPage(page) {
+            const landing = document.getElementById('page-landing');
+            const dashboard = document.getElementById('page-dashboard');
+            const navLanding = document.getElementById('nav-landing');
+            const navDashboard = document.getElementById('nav-dashboard');
+
+            if (page === 'landing') {
+                landing.classList.remove('hidden');
+                dashboard.classList.add('hidden');
+                navLanding.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-indigo-600 text-white transition';
+                navDashboard.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-400 hover:text-white transition';
+            } else {
+                landing.classList.add('hidden');
+                dashboard.classList.remove('hidden');
+                navDashboard.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-indigo-600 text-white transition';
+                navLanding.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-400 hover:text-white transition';
+                updateFloorplanMetrics();
+            }
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function toggleModal(id) {
+            document.getElementById(id).classList.toggle('hidden');
+        }
+
+        function showAlert(msg) {
+            const banner = document.getElementById('db-alert-banner');
+            document.getElementById('db-alert-message').textContent = msg;
+            banner.classList.remove('hidden');
+        }
+
+        // 2. Supabase 클라이언트 초기화 및 관리
+        // 코드에 직접 입력해서 배포하려면 아래 두 변수에 본인의 Project URL과 anon public key를 넣으세요.
+        const HARDCODED_URL = '';
+        const HARDCODED_KEY = '';
+
+        let supabaseClient = null;
+
+        function initSupabase() {
+            const savedUrl = HARDCODED_URL || localStorage.getItem('scene_spec_sb_url') || '';
+            const savedKey = HARDCODED_KEY || localStorage.getItem('scene_spec_sb_key') || '';
+
+            document.getElementById('cfg-url').value = savedUrl;
+            document.getElementById('cfg-key').value = savedKey;
+
+            if (savedUrl && savedKey && window.supabase) {
+                try {
+                    supabaseClient = window.supabase.createClient(savedUrl, savedKey);
+                    fetchLocations();
+                } catch (e) {
+                    updateDbBadge(false, 'URL/Key 형식 오류');
+                    renderLocationList(sampleLocations);
+                }
+            } else {
+                updateDbBadge(false, '샘플 모드');
+                renderLocationList(sampleLocations);
+            }
+        }
+
+        function saveSupabaseConfig() {
+            const url = document.getElementById('cfg-url').value.trim();
+            const key = document.getElementById('cfg-key').value.trim();
+            if (!url || !key) {
+                alert('Project URL과 anon public key를 모두 입력해 주세요.');
+                return;
+            }
+            localStorage.setItem('scene_spec_sb_url', url);
+            localStorage.setItem('scene_spec_sb_key', key);
+            toggleModal('db-modal');
+            initSupabase();
+        }
+
+        function resetSupabaseConfig() {
+            localStorage.removeItem('scene_spec_sb_url');
+            localStorage.removeItem('scene_spec_sb_key');
+            document.getElementById('cfg-url').value = '';
+            document.getElementById('cfg-key').value = '';
+            supabaseClient = null;
+            updateDbBadge(false, '연결 초기화됨');
+            renderLocationList(sampleLocations);
+        }
+
+        function updateDbBadge(isConnected, text) {
+            const badge = document.getElementById('db-status-badge');
+            const label = document.getElementById('db-status-text');
+            label.textContent = text;
+            if (isConnected) {
+                badge.className = 'flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/30';
+                badge.querySelector('span').className = 'w-2 h-2 rounded-full bg-emerald-400';
+            } else {
+                badge.className = 'flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-amber-500/10 text-amber-400 border border-amber-500/30';
+                badge.querySelector('span').className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+            }
+        }
+
+        // 3. Supabase 데이터 조회 (READ)
+        async function fetchLocations() {
+            if (!supabaseClient) {
+                renderLocationList(sampleLocations);
+                return;
+            }
+            const { data, error } = await supabaseClient
+                .from('locations')
+                .select('*')
+                .order('id', { ascending: false });
+
+            if (error) {
+                console.error('Supabase 조회 오류:', error);
+                updateDbBadge(false, 'DB 오류 (테이블/RLS 확인)');
+                showAlert(`⚠️ Supabase 연결은 되었으나 데이터를 불러오지 못했습니다: ${error.message} (Supabase Table Editor에서 'locations' 테이블 생성 및 RLS 해제를 확인해 주세요)`);
+                renderLocationList(sampleLocations);
+            } else {
+                console.log('🎉 Supabase 데이터베이스 연동 성공!', data);
+                updateDbBadge(true, `Supabase 연동 완료 (${data.length}건)`);
+                if (data.length === 0) {
+                    showAlert('ℹ️ Supabase 연결 성공! 현재 locations 테이블이 비어 있어 샘플 목록이 표시됩니다. 아래 폼에서 첫 데이터를 등록해 보세요.');
+                    renderLocationList(sampleLocations);
+                } else {
+                    document.getElementById('db-alert-banner').classList.add('hidden');
+                    renderLocationList(data);
+                    selectLocation(data[0]);
+                }
+            }
+        }
+
+        // 4. Supabase 데이터 추가 (CREATE)
+        async function handleAddLocation(e) {
+            e.preventDefault();
+            const newLoc = {
+                name: document.getElementById('input-name').value.trim(),
+                noise_db: parseFloat(document.getElementById('input-noise').value),
+                power_kw: parseFloat(document.getElementById('input-power').value),
+                sunlight_hours: document.getElementById('input-sun').value.trim()
+            };
+
+            if (!supabaseClient) {
+                sampleLocations.unshift({ id: Date.now(), ...newLoc });
+                renderLocationList(sampleLocations);
+                selectLocation(newLoc);
+                e.target.reset();
+                showAlert('ℹ️ 현재 샘플 모드에서 임시 추가되었습니다. 우측 상단 [⚙️ DB 설정]에서 Supabase API 키를 연결하면 실제 DB에 영구 저장됩니다.');
+                return;
+            }
+
+            const { error } = await supabaseClient.from('locations').insert([newLoc]);
+            if (error) {
+                showAlert(`⚠️ 데이터 저장 실패: ${error.message} (Supabase 테이블 컬럼명 name, noise_db, power_kw, sunlight_hours 및 RLS 설정을 확인해 주세요)`);
+            } else {
+                e.target.reset();
+                fetchLocations();
+            }
+        }
+
+        function renderLocationList(list) {
+            const container = document.getElementById('location-list');
+            container.innerHTML = '';
+            list.forEach(loc => {
+                const div = document.createElement('div');
+                const isSelected = currentSelectedLocation && currentSelectedLocation.name === loc.name;
+                div.className = `p-3.5 rounded-xl border cursor-pointer transition flex items-center justify-between ${isSelected ? 'bg-indigo-950/50 border-indigo-500/50' : 'bg-slate-900/90 hover:bg-slate-800 border-slate-800'}`;
+                div.onclick = () => {
+                    selectLocation(loc);
+                    renderLocationList(list);
+                };
+                div.innerHTML = `
+                    <div>
+                        <p class="text-sm font-semibold text-white">${loc.name}</p>
+                        <p class="text-xs text-slate-400 mt-0.5">☀️ ${loc.sunlight_hours || '정보 없음'}</p>
+                    </div>
+                    <div class="text-right text-xs shrink-0 ml-2">
+                        <span class="block text-cyan-400 font-medium">${loc.noise_db ?? '-'} dB</span>
+                        <span class="block text-emerald-400">${loc.power_kw ?? '-'} kW</span>
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function selectLocation(loc) {
+            currentSelectedLocation = loc;
+            document.getElementById('kpi-name').textContent = loc.name;
+            const noiseStatus = loc.noise_db <= 42 ? '(동시녹음 적합)' : '(소음 주의)';
+            document.getElementById('kpi-noise').innerHTML = `${loc.noise_db} dB <span class="text-xs font-normal text-slate-400">${noiseStatus}</span>`;
+            document.getElementById('kpi-sun').textContent = loc.sunlight_hours || '데이터 없음';
+            document.getElementById('canvas-max-power').textContent = loc.power_kw;
+            updateFloorplanMetrics();
+        }
+
+        // 5. 2D 도면 드래그 앤 드롭 (마우스 & 터치 지원) 및 실시간 전력 계산
+        const canvas = document.getElementById('floorplan-canvas');
+        let activeItem = null, offsetX = 0, offsetY = 0;
+
+        function startDrag(clientX, clientY, target) {
+            if (target.classList.contains('draggable-item')) {
+                activeItem = target;
+                const rect = activeItem.getBoundingClientRect();
+                offsetX = clientX - rect.left;
+                offsetY = clientY - rect.top;
+            }
+        }
+
+        function moveDrag(clientX, clientY) {
+            if (!activeItem) return;
+            const canvasRect = canvas.getBoundingClientRect();
+            let x = clientX - canvasRect.left - offsetX;
+            let y = clientY - canvasRect.top - offsetY;
+            x = Math.max(8, Math.min(x, canvasRect.width - activeItem.offsetWidth - 8));
+            y = Math.max(8, Math.min(y, canvasRect.height - activeItem.offsetHeight - 8));
+            activeItem.style.left = x + 'px';
+            activeItem.style.top = y + 'px';
+            activeItem.style.transform = 'none';
+        }
+
+        canvas.addEventListener('mousedown', (e) => startDrag(e.clientX, e.clientY, e.target));
+        window.addEventListener('mousemove', (e) => moveDrag(e.clientX, e.clientY));
+        window.addEventListener('mouseup', () => { activeItem = null; });
+
+        canvas.addEventListener('touchstart', (e) => {
+            if (e.target.classList.contains('draggable-item')) {
+                const touch = e.touches[0];
+                startDrag(touch.clientX, touch.clientY, e.target);
+            }
+        }, { passive: true });
+        window.addEventListener('touchmove', (e) => {
+            if (!activeItem) return;
+            const touch = e.touches[0];
+            moveDrag(touch.clientX, touch.clientY);
+        }, { passive: true });
+        window.addEventListener('touchend', () => { activeItem = null; });
+
+        function addGear(label, colorClass, powerKw) {
+            const el = document.createElement('div');
+            el.className = `draggable-item absolute px-3 py-1.5 rounded-lg ${colorClass} border border-white/20 text-xs font-medium text-white shadow-lg`;
+            el.dataset.power = powerKw;
+            el.dataset.name = label;
+            el.style.left = (30 + Math.random() * 140) + 'px';
+            el.style.top = (70 + Math.random() * 130) + 'px';
+            el.textContent = label;
+            canvas.appendChild(el);
+            updateFloorplanMetrics();
+        }
+
+        function clearFloorplan() {
+            canvas.querySelectorAll('.draggable-item').forEach(el => el.remove());
+            updateFloorplanMetrics();
+        }
+
+        function updateFloorplanMetrics() {
+            const items = Array.from(canvas.querySelectorAll('.draggable-item'));
+            const maxPower = parseFloat(currentSelectedLocation?.power_kw || 15.0);
+            let totalPower = 0;
+
+            const tagsContainer = document.getElementById('placed-gear-tags');
+            tagsContainer.innerHTML = '';
+
+            if (items.length === 0) {
+                tagsContainer.innerHTML = '<span class="text-[11px] text-slate-500">배치된 장비가 없습니다. 상단 버튼으로 카메라나 조명을 추가해 보세요.</span>';
+            } else {
+                items.forEach((item) => {
+                    const p = parseFloat(item.dataset.power || 0);
+                    totalPower += p;
+                    const tag = document.createElement('span');
+                    tag.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-[11px] text-slate-300';
+                    tag.innerHTML = `${item.dataset.name || item.textContent.trim()} <button class="text-slate-500 hover:text-rose-400 ml-1">×</button>`;
+                    tag.querySelector('button').onclick = () => {
+                        item.remove();
+                        updateFloorplanMetrics();
+                    };
+                    tagsContainer.appendChild(tag);
+                });
+            }
+
+            totalPower = Math.round(totalPower * 10) / 10;
+            const ratio = Math.min(100, Math.round((totalPower / maxPower) * 100));
+            const isOverload = totalPower > maxPower;
+
+            const summaryEl = document.getElementById('power-usage-summary');
+            const barEl = document.getElementById('power-progress-bar');
+            const kpiPowerEl = document.getElementById('kpi-power');
+
+            if (isOverload) {
+                summaryEl.className = 'font-bold text-rose-400';
+                summaryEl.textContent = `⚠️ 전력 초과 경고: ${totalPower} kW / 가용 ${maxPower} kW (${ratio}%)`;
+                barEl.className = 'h-full bg-rose-500 transition-all duration-300';
+                kpiPowerEl.innerHTML = `${maxPower} kW <span class="text-xs font-normal text-rose-400">(부하 ${totalPower}kW 초과!)</span>`;
+            } else {
+                summaryEl.className = 'font-bold text-emerald-400';
+                summaryEl.textContent = `사용 전력: ${totalPower} kW / 가용 ${maxPower} kW (${ratio}% 사용)`;
+                barEl.className = 'h-full bg-emerald-500 transition-all duration-300';
+                kpiPowerEl.innerHTML = `${maxPower} kW <span class="text-xs font-normal text-slate-400">(현재 ${totalPower}kW 사용)</span>`;
+            }
+            barEl.style.width = ratio + '%';
+        }
+
+        // 페이지 로드 시 초기화
+        window.addEventListener('DOMContentLoaded', () => {
+            initSupabase();
+            updateFloorplanMetrics();
+        });
+    </script>
+</body>
+</html>
